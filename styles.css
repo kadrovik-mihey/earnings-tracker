@@ -27,3 +27,16 @@ body.modal-open{overflow:hidden}
     font-size:16px;
   }
 }
+
+.income-form label,.income-form input,.income-form select{min-width:0;max-width:100%}
+.income-form input[type="date"]{display:block;width:100%;min-width:0;max-width:100%;-webkit-appearance:none;appearance:none}
+.entry-actions{display:flex;align-items:center;gap:7px}
+.entry-edit{border:1px solid #dfe9e0;background:#f7faf7;color:#287e4e;border-radius:7px;padding:6px 9px;font:inherit;font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap}
+.edit-entry-form{display:grid;gap:11px;padding:15px 0;border-bottom:1px solid var(--line)}
+.edit-form-title{font-size:12px;font-weight:800;color:var(--text)}
+.edit-entry-form label{display:grid;gap:6px;font-size:10px;color:#6e786d;font-weight:700;min-width:0}
+.edit-entry-form input,.edit-entry-form select{width:100%;min-width:0;max-width:100%;height:40px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:#fcfdfb;color:var(--text);font:inherit;font-size:16px;box-sizing:border-box}
+.edit-form-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:3px}
+.edit-cancel,.edit-save{border:1px solid var(--line);border-radius:8px;padding:10px 14px;font:inherit;font-size:11px;font-weight:800;cursor:pointer;background:white;color:#6e786d}
+.edit-save{background:var(--green);border-color:var(--green);color:white}
+@media(max-width:520px){.entry-row-editable{align-items:flex-start}.entry-row-editable .entry-right{align-items:flex-end;flex-direction:column}.edit-entry-form .form-row{grid-template-columns:1fr 1fr}}
