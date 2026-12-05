@@ -135,3 +135,10 @@ body.modal-open{overflow:hidden}
 .backup-button.backup-export{background:#287e4e;border-color:#287e4e;color:white}
 .backup-button:active{transform:scale(.98)}
 @media(max-width:520px){.backup-toolbar{margin-top:10px;padding:11px;align-items:stretch;flex-direction:column;gap:10px}.backup-toolbar-copy strong{font-size:12px}.backup-toolbar-copy span{font-size:10px}.backup-toolbar-actions{display:grid;grid-template-columns:1fr 1fr}.backup-button{min-height:42px;padding:0 7px;font-size:11px}}
+
+/* Backup controls stay visible in the header on every screen size */
+header.site-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.header-backup-actions{display:flex;align-items:center;gap:7px;flex-shrink:0}
+.header-backup-button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:38px;padding:0 10px;border:1px solid #dce8de;border-radius:9px;background:#f3f8f4;color:#26794a;font:inherit;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap}
+.header-backup-button.header-backup-export{background:#287e4e;border-color:#287e4e;color:#fff}
+@media(max-width:520px){header.site-header{gap:6px}.header-backup-actions{gap:5px}.header-backup-button{min-height:36px;padding:0 7px;gap:3px;font-size:9px}.brand{font-size:14px}.brand b{width:34px;height:34px}}
