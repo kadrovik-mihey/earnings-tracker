@@ -40,3 +40,17 @@ body.modal-open{overflow:hidden}
 .edit-cancel,.edit-save{border:1px solid var(--line);border-radius:8px;padding:10px 14px;font:inherit;font-size:11px;font-weight:800;cursor:pointer;background:white;color:#6e786d}
 .edit-save{background:var(--green);border-color:var(--green);color:white}
 @media(max-width:520px){.entry-row-editable{align-items:flex-start}.entry-row-editable .entry-right{align-items:flex-end;flex-direction:column}.edit-entry-form .form-row{grid-template-columns:1fr 1fr}}
+
+/* Calendar order payment status */
+.day-cell.day-paid{background:#e8f5eb;border-color:#d6eadb}
+.day-cell.day-unpaid{background:#fbe9e8;border-color:#f3d4d1}
+.day-cell.day-paid .day-amount{color:#247e4d}
+.day-cell.day-unpaid .day-amount{color:#b94a45}
+.day-cell.selected{border:2px solid #247e4d;background-color:inherit;color:var(--text);padding:5px 3px}
+.day-cell.selected.day-paid{background:#d9efdf}
+.day-cell.selected.day-unpaid{background:#f6d8d5;border-color:#b94a45}
+.payment-legend{flex-wrap:wrap}
+.payment-legend .legend-paid{color:#247e4d}
+.payment-legend .legend-unpaid{color:#bd5b55}
+.payment-legend .legend-selected{color:#247e4d}
+.payment-toggle{min-width:94px}
