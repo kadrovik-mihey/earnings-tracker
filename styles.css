@@ -118,7 +118,7 @@ body.modal-open{overflow:hidden}
 .unpaid-list-mode .unpaid-date-row strong{font-size:16px;color:#b94a45;white-space:nowrap}
 .unpaid-list-mode .day-entries{max-height:min(60vh,520px);overflow-y:auto}
 
-.unpaid-list-mode .unpaid-month-heading{font-size:15px;font-weight:800;color:#263027;margin:15px 0 5px}
+.unpaid-list-mode .unpaid-month-heading{font-size:14px;font-weight:700;color:#263027;margin:15px 0 5px}
 .unpaid-list-mode .unpaid-month-heading:first-child{margin-top:4px}
 .unpaid-list-mode .unpaid-date-row{justify-content:flex-start;gap:0;flex-wrap:wrap;padding:7px 0;border-bottom:0;font-size:14px}
 .unpaid-list-mode .unpaid-date-row strong{margin-left:4px;font-size:14px;color:#263027}
