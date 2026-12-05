@@ -70,3 +70,18 @@ body.modal-open{overflow:hidden}
 
 /* Improve readability of order details in the day modal */
 .day-modal-card .entry-meta{font-size:12px;line-height:1.65}
+
+/* Refine day-detail hierarchy and align controls with the income heading */
+.modal-card .panel-heading{padding-bottom:16px;border-bottom:1px solid #e6eae5;margin-bottom:12px}
+.modal-card .day-entries{padding-top:0}
+.modal-card .entry-row{align-items:flex-start}
+.modal-card .entry-note{font-size:16px;line-height:1.35}
+.modal-card .entry-meta{font-size:14px;line-height:1.7}
+.modal-card .entry-right{display:flex;flex-direction:column;align-items:center;gap:8px;white-space:normal;flex:0 0 145px}
+.modal-card .entry-actions{align-items:flex-start;justify-content:center}
+.modal-card .entry-amount{font-size:14px;align-self:center}
+@media(max-width:520px){
+ .modal-card .entry-right{flex-basis:125px}
+ .modal-card .entry-button-stack{width:108px}
+ .modal-card .entry-action{margin-top:4px}
+}
