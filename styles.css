@@ -122,3 +122,5 @@ body.modal-open{overflow:hidden}
 .unpaid-list-mode .unpaid-month-heading:first-child{margin-top:4px}
 .unpaid-list-mode .unpaid-date-row{justify-content:flex-start;gap:0;flex-wrap:wrap;padding:7px 0;border-bottom:0;font-size:14px}
 .unpaid-list-mode .unpaid-date-row strong{margin-left:4px;font-size:14px;color:#263027}
+
+.top-actions{display:flex;align-items:center;gap:8px}
