@@ -54,3 +54,9 @@ body.modal-open{overflow:hidden}
 .payment-legend .legend-unpaid{color:#bd5b55}
 .payment-legend .legend-selected{color:#247e4d}
 .payment-toggle{min-width:94px}
+
+/* Payment status buttons in day details */
+.payment-toggle.is-unpaid{background:#fbe9e8;border-color:#f3d4d1;color:#b94a45}
+.payment-toggle.is-paid{background:#e8f5eb;border-color:#d6eadb;color:#247e4d}
+.payment-toggle{transition:background .15s ease,border-color .15s ease,color .15s ease}
+.modal-card .detail-total{display:none!important}
