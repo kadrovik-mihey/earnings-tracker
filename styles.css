@@ -108,3 +108,12 @@ body.modal-open{overflow:hidden}
 .modal-card .entry-breakdown-line span:last-child{font-weight:600;color:#596458;text-align:right}
 .modal-card .entry-breakdown-total{border-top:1px solid #e6eae5;margin-top:4px;padding-top:9px;color:#202820;font-size:16px}
 .modal-card .entry-breakdown-total strong:last-child{font-size:20px;color:#287e4e}
+
+/* Clickable all-time unpaid-by-day summary card */
+.summary-card-clickable{cursor:pointer;transition:transform .15s ease,box-shadow .15s ease}
+.summary-card-clickable:active{transform:scale(.985)}
+.summary-card-clickable:focus-visible{outline:2px solid #287e4e;outline-offset:3px}
+.unpaid-list-mode .panel-heading{margin-bottom:12px}
+.unpaid-list-mode .unpaid-date-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 2px;border-bottom:1px solid #e6eae5;font-size:14px;color:#788278}
+.unpaid-list-mode .unpaid-date-row strong{font-size:16px;color:#b94a45;white-space:nowrap}
+.unpaid-list-mode .day-entries{max-height:min(60vh,520px);overflow-y:auto}
