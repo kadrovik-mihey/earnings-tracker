@@ -101,3 +101,10 @@ body.modal-open{overflow:hidden}
  .modal-card .entry-row{grid-template-columns:minmax(0,1fr) 132px;column-gap:8px}
  .modal-card .entry-button-stack{width:112px}
 }
+
+/* Taxi / earned / grand total breakdown in day details */
+.modal-card .entry-amount-row{display:grid;gap:6px;text-align:left}
+.modal-card .entry-breakdown-line{display:flex;align-items:baseline;justify-content:space-between;gap:16px;color:#879187;font-size:14px;line-height:1.5}
+.modal-card .entry-breakdown-line span:last-child{font-weight:600;color:#596458;text-align:right}
+.modal-card .entry-breakdown-total{border-top:1px solid #e6eae5;margin-top:4px;padding-top:9px;color:#202820;font-size:16px}
+.modal-card .entry-breakdown-total strong:last-child{font-size:20px;color:#287e4e}
