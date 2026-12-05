@@ -142,3 +142,5 @@ header.site-header{display:flex;align-items:center;justify-content:space-between
 .header-backup-button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:38px;padding:0 10px;border:1px solid #dce8de;border-radius:9px;background:#f3f8f4;color:#26794a;font:inherit;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap}
 .header-backup-button.header-backup-export{background:#287e4e;border-color:#287e4e;color:#fff}
 @media(max-width:520px){header.site-header{gap:6px}.header-backup-actions{gap:5px}.header-backup-button{min-height:36px;padding:0 7px;gap:3px;font-size:9px}.brand{font-size:14px}.brand b{width:34px;height:34px}}
+
+.unpaid-list-mode .month-earnings-total{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:16px;padding:15px 0 4px;border-top:1px solid #e6eae5;color:#263027;font-size:16px;font-weight:800}.unpaid-list-mode .month-earnings-total strong:last-child{font-size:18px;color:#287e4e;white-space:nowrap}
