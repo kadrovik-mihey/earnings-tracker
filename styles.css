@@ -124,3 +124,14 @@ body.modal-open{overflow:hidden}
 .unpaid-list-mode .unpaid-date-row strong{margin-left:4px;font-size:14px;color:#263027}
 
 .top-actions{display:flex;align-items:center;gap:8px}
+
+/* Clearly visible backup controls, separated from the compact brand header */
+.backup-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:14px auto 0;padding:13px 15px;max-width:1120px;background:#fff;border:1px solid #e8ede7;border-radius:13px;box-shadow:var(--shadow)}
+.backup-toolbar-copy{display:grid;gap:4px;min-width:0}
+.backup-toolbar-copy strong{font-size:12px;color:var(--text);font-weight:800}
+.backup-toolbar-copy span{font-size:10px;color:var(--muted)}
+.backup-toolbar-actions{display:flex;gap:8px;flex-shrink:0}
+.backup-button{min-height:38px;padding:0 12px;border:1px solid #dfe9e0;border-radius:9px;background:#f7faf7;color:#287e4e;font:inherit;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap}
+.backup-button.backup-export{background:#287e4e;border-color:#287e4e;color:white}
+.backup-button:active{transform:scale(.98)}
+@media(max-width:520px){.backup-toolbar{margin-top:10px;padding:11px;align-items:stretch;flex-direction:column;gap:10px}.backup-toolbar-copy strong{font-size:12px}.backup-toolbar-copy span{font-size:10px}.backup-toolbar-actions{display:grid;grid-template-columns:1fr 1fr}.backup-button{min-height:42px;padding:0 7px;font-size:11px}}
