@@ -85,3 +85,19 @@ body.modal-open{overflow:hidden}
  .modal-card .entry-button-stack{width:108px}
  .modal-card .entry-action{margin-top:4px}
 }
+
+/* Put the amount below the details separator and use a full-width delete button */
+.modal-card .entry-row{display:grid;grid-template-columns:minmax(0,1fr) 145px;column-gap:12px;row-gap:0}
+.modal-card .entry-info{grid-column:1;grid-row:1}
+.modal-card .entry-right{grid-column:2;grid-row:1;flex-basis:auto;align-items:center}
+.modal-card .entry-button-stack{width:120px}
+.modal-card .entry-button-stack .entry-edit,
+.modal-card .entry-button-stack .payment-toggle,
+.modal-card .entry-button-stack .delete-entry{width:100%;min-height:40px;white-space:normal}
+.modal-card .entry-button-stack .delete-entry{background:#fbe9e8;border-color:#f3d4d1;color:#b94a45}
+.modal-card .entry-amount-row{grid-column:1 / -1;grid-row:2;display:flex;justify-content:flex-end;align-items:center;border-top:1px solid #e6eae5;margin-top:12px;padding-top:11px}
+.modal-card .entry-amount{font-size:18px;font-weight:800;color:#287e4e}
+@media(max-width:520px){
+ .modal-card .entry-row{grid-template-columns:minmax(0,1fr) 132px;column-gap:8px}
+ .modal-card .entry-button-stack{width:112px}
+}
