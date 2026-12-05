@@ -67,3 +67,6 @@ body.modal-open{overflow:hidden}
 .entry-button-stack .entry-edit,.entry-button-stack .payment-toggle{display:block;width:100%;min-width:0;min-height:38px;box-sizing:border-box;text-align:center;padding:7px 8px}
 .entry-actions>.entry-action{flex:0 0 auto;align-self:center}
 @media(max-width:520px){.entry-row-editable .entry-right{align-items:flex-end}.entry-button-stack{width:108px}}
+
+/* Improve readability of order details in the day modal */
+.day-modal-card .entry-meta{font-size:12px;line-height:1.65}
