@@ -198,3 +198,6 @@ header.site-header{display:flex;align-items:center;justify-content:space-between
   .payment-history-edit,.payment-history-delete{min-height:40px;font-size:12px}
   .payment-history-info{font-size:15px}
 }
+
+/* The payment status is informative, not a manual toggle. */
+.edit-entry-form .edit-status-indicator{width:100%;min-width:0;min-height:40px;font-size:14px;white-space:normal;text-align:center}
