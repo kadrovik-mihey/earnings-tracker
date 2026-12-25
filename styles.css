@@ -146,3 +146,37 @@ header.site-header{display:flex;align-items:center;justify-content:space-between
 @media(max-width:520px){header.site-header{gap:6px}.header-backup-actions{gap:5px}.header-backup-button{min-height:36px;padding:0 7px;gap:3px;font-size:9px}.brand{font-size:14px}.brand b{width:34px;height:34px}}
 
 .unpaid-list-mode .month-earnings-total{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:16px;padding:15px 0 4px;border-top:1px solid #e6eae5;color:#263027;font-size:16px;font-weight:800}.unpaid-list-mode .month-earnings-total strong:last-child{font-size:18px;color:#287e4e;white-space:nowrap}
+
+
+/* Receipt entry and partial payment states */
+.payment-toolbar{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin:0 0 15px}
+.payment-feedback{flex:1;min-width:0;margin:0;color:var(--green);font-size:12px;font-weight:700;line-height:1.4}
+.payment-feedback:empty{display:none}
+.add-payment-button{min-height:42px;padding:0 17px;border:1px solid var(--green);border-radius:10px;background:var(--green);color:#fff;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap}
+.add-payment-button:hover{background:#1e7548}
+.add-payment-button:focus-visible{outline:2px solid #287e4e;outline-offset:3px}
+.day-cell.day-partial{background:linear-gradient(to right,#e8f5eb 0%,#e8f5eb var(--paid-percent),#fbe9e8 var(--paid-percent),#fbe9e8 100%);border-color:#dfceb1;gap:3px}
+.day-cell.day-partial .day-amount{color:#526353}
+.day-cell.day-partial.selected{border-color:#bd8a37}
+.day-percent{font-size:9px;font-weight:800;color:#5b654f;line-height:1.15;text-align:center}
+.payment-legend .legend-partial{color:#a6742b}
+.payment-toggle.is-partial{background:#fff4d9;border-color:#f1daa2;color:#976b16}
+.modal-card .entry-payment-paid strong{color:#247e4d}
+.modal-card .entry-payment-remaining strong{color:#b94a45}
+.payment-form{border-bottom:0;padding-top:8px;gap:14px}
+.payment-balance{display:grid;gap:6px;padding:14px;border-radius:10px;background:#f5f8f5;border:1px solid var(--line);color:#6e786d;font-size:12px;font-weight:700}
+.payment-balance strong{font-size:22px;color:var(--text);overflow-wrap:anywhere}
+.payment-hint,.payment-history-note{font-size:12px;line-height:1.55;color:#778177;margin:0}
+.payment-form-error{margin:0;color:#b94a45;font-size:12px;line-height:1.4;font-weight:700}
+.payment-form-error:empty{display:none}
+.payment-form .edit-save,.payment-form .edit-cancel{min-height:42px;font-size:12px}
+.payment-form .edit-save:disabled{opacity:.5;cursor:default}
+.payment-history-note{padding:5px 0 12px;border-bottom:1px solid var(--line)}
+@media(max-width:520px){
+  .payment-toolbar{flex-wrap:wrap;gap:7px;margin-bottom:12px}
+  .payment-feedback{flex:0 0 100%;order:2}
+  .add-payment-button{width:100%;min-height:44px;font-size:13px}
+  .day-percent{font-size:8px}
+  .day-cell.day-partial{min-height:56px}
+}
+@media(max-width:360px){.day-percent{font-size:7px}}
