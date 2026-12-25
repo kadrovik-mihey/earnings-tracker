@@ -180,3 +180,21 @@ header.site-header{display:flex;align-items:center;justify-content:space-between
   .day-cell.day-partial{min-height:56px}
 }
 @media(max-width:360px){.day-percent{font-size:7px}}
+
+
+/* Payment receipts: readable rows with separate edit/delete actions */
+.payment-history-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #edf0eb}
+.payment-history-info{min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:5px;row-gap:2px;color:#788278;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.payment-history-info strong{color:#263027;font-weight:800}
+.payment-history-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.payment-history-edit,.payment-history-delete{min-height:34px;padding:0 9px;border:1px solid #dfe9e0;border-radius:8px;background:#f7faf7;color:#287e4e;font:inherit;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap}
+.payment-history-delete{background:#fbe9e8;border-color:#f3d4d1;color:#b94a45}
+.payment-history-edit:focus-visible,.payment-history-delete:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.payment-history-migration{margin:10px 0;padding:10px 12px;border:1px solid #f1daa2;border-radius:9px;background:#fff8e8;color:#8e651c;font-size:11px;line-height:1.5}
+.payment-form input[type="date"]{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;-webkit-appearance:none;appearance:none}
+@media(max-width:520px){
+  .payment-history-row{grid-template-columns:minmax(0,1fr);gap:7px;padding:11px 0}
+  .payment-history-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+  .payment-history-edit,.payment-history-delete{min-height:40px;font-size:12px}
+  .payment-history-info{font-size:15px}
+}

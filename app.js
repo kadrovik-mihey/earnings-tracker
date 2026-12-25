@@ -1,5 +1,5 @@
 (() => {
-const LEGACY_KEY="my-earnings-v1", KEY="my-earnings-v2", $=id=>document.getElementById(id), months=["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"], today=new Date();
+const LEGACY_KEY="my-earnings-v1", PREVIOUS_KEY="my-earnings-v2", KEY="my-earnings-v3", $=id=>document.getElementById(id), months=["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"], today=new Date();
 let initial=loadState(), entries=initial.entries, payments=initial.payments;
 let view=new Date(today.getFullYear(),today.getMonth(),1), selected=key(today);
 function key(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
@@ -33,39 +33,110 @@ function validDate(s){
 function newId(){
   return typeof crypto!=="undefined"&&typeof crypto.randomUUID==="function"?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2);
 }
+function allocationsOf(payment){return Array.isArray(payment.allocations)?payment.allocations:[]}
+function allocatedTotal(payment){return allocationsOf(payment).reduce((sum,a)=>sum+a.amountCents,0)}
+function attributedAmounts(receipts){
+  const byEntry=new Map();
+  for(const p of receipts)for(const a of allocationsOf(p))byEntry.set(String(a.entryId),(byEntry.get(String(a.entryId))||0)+a.amountCents);
+  return byEntry;
+}
+function attributedTo(id,receipts=payments){return attributedAmounts(receipts).get(String(id))||0}
+function readLegacyOrders(){
+  try{const raw=JSON.parse(localStorage.getItem(LEGACY_KEY)||"[]");return Array.isArray(raw)?raw:[]}catch(e){return []}
+}
+// v2 had receipt amounts but no order-level links. Recover links from current
+// paid balances and preserve orders known to have been manually paid in v1.
+function recoverAllocations(list,receipts,legacy=[]){
+  const available=new Map(list.map(e=>[String(e.id),paidCents(e)]));
+  const old=new Map(legacy.filter(e=>e&&e.id).map(e=>[String(e.id),e]));
+  const candidates=list.map((e,i)=>({e,i})).filter(({e})=>paidCents(e)>0).sort((a,b)=>{
+    const priority=e=>{const prev=old.get(String(e.id));return prev&&prev.paid===true?3:prev?0:paidCents(e)<entryTotal(e)?1:2};
+    return priority(a.e)-priority(b.e)||a.e.date.localeCompare(b.e.date)||a.i-b.i;
+  });
+  // Reserve exact allocations before inferring old links.
+  const recovered=receipts.map(p=>{
+    if(!Array.isArray(p.allocations))return {...p};
+    const clean=[];let left=p.amountCents;
+    for(const a of p.allocations){
+      if(!a||!Number.isSafeInteger(a.amountCents)||a.amountCents<=0)continue;
+      const id=String(a.entryId),take=Math.min(left,a.amountCents,available.get(id)||0);
+      if(take>0){clean.push({entryId:id,amountCents:take});available.set(id,available.get(id)-take);left-=take}
+    }
+    return {...p,allocations:clean};
+  });
+  for(const p of recovered){
+    if(Array.isArray(p.allocations))continue;
+    p.allocations=[];p.inferred=true;
+    let left=p.amountCents;
+    for(const {e} of candidates){
+      if(left<=0)break;
+      const id=String(e.id),prev=old.get(id);
+      if(prev&&prev.paid===true)continue;
+      const take=Math.min(left,available.get(id)||0);
+      if(take>0){p.allocations.push({entryId:id,amountCents:take});available.set(id,available.get(id)-take);left-=take}
+    }
+    // Untraceable money remains in history but is not assigned to a manual order.
+  }
+  return recovered;
+}
 function loadState(){
   try{
-    const raw=JSON.parse(localStorage.getItem(KEY)??localStorage.getItem(LEGACY_KEY)??"[]");
+    const raw=JSON.parse(localStorage.getItem(KEY)??localStorage.getItem(PREVIOUS_KEY)??localStorage.getItem(LEGACY_KEY)??"[]");
     const list=Array.isArray(raw)?raw:raw.entries;
     const receipts=Array.isArray(raw)?[]:raw.payments;
-    return {
-      entries:(Array.isArray(list)?list:[]).filter(e=>e&&e.id&&validDate(e.date)&&Number.isSafeInteger(cents(e.amount))&&cents(e.amount)>0&&Number.isSafeInteger(cents(e.taxi??0))&&cents(e.taxi??0)>=0&&Number.isSafeInteger(entryTotal(e))).map(e=>withPaid(e,paidCents(e))),
-      payments:(Array.isArray(receipts)?receipts:[]).filter(p=>p&&p.id&&validDate(p.date)&&Number.isSafeInteger(p.amountCents)&&p.amountCents>0)
-    };
+    const cleanEntries=(Array.isArray(list)?list:[]).filter(e=>e&&e.id&&validDate(e.date)&&Number.isSafeInteger(cents(e.amount))&&cents(e.amount)>0&&Number.isSafeInteger(cents(e.taxi??0))&&cents(e.taxi??0)>=0&&Number.isSafeInteger(entryTotal(e))).map(e=>withPaid({...e,id:String(e.id)},paidCents(e)));
+    const cleanReceipts=(Array.isArray(receipts)?receipts:[]).filter(p=>p&&p.id&&validDate(p.date)&&Number.isSafeInteger(p.amountCents)&&p.amountCents>0).map(p=>({...p,id:String(p.id)}));
+    return {entries:cleanEntries,payments:recoverAllocations(cleanEntries,cleanReceipts,readLegacyOrders())};
   }catch(e){return {entries:[],payments:[]}}
 }
 function commitState(nextEntries=entries,nextPayments=payments){
-  // One localStorage write makes the orders and receipt history atomic.
-  // The legacy v1 key is deliberately left untouched as a safety copy.
+  // Atomic state write; v1 and v2 remain untouched safety copies.
   localStorage.setItem(KEY,JSON.stringify({entries:nextEntries,payments:nextPayments}));
   entries=nextEntries;
   payments=nextPayments;
 }
-function allocatePayment(list,amount){
-  const outstanding=totalDebt(list);
-  if(!Number.isSafeInteger(amount)||amount<=0)throw new Error("Введи сумму больше нуля, не более двух знаков после запятой.");
-  if(amount>outstanding)throw new Error("Сумма превышает задолженность: "+moneyCents(outstanding)+".");
+function manualBase(list,receipts){
+  const attributed=attributedAmounts(receipts);
+  return list.map(e=>withPaid(e,Math.max(0,paidCents(e)-(attributed.get(String(e.id))||0))));
+}
+function applyReceipt(list,payment){
   const ordered=list.map((e,i)=>({e,i})).filter(({e})=>debtCents(e)>0).sort((a,b)=>a.e.date.localeCompare(b.e.date)||a.i-b.i);
-  const next=list.slice();
-  let left=amount;
+  const next=list.slice(),allocations=[];
+  let left=payment.amountCents;
   for(const {e,i} of ordered){
     if(left<=0)break;
     const applied=Math.min(left,debtCents(e));
     next[i]=withPaid(e,paidCents(e)+applied);
+    allocations.push({entryId:String(e.id),amountCents:applied});
     left-=applied;
   }
-  if(left!==0)throw new Error("Не удалось распределить платеж.");
-  return next;
+  return {entries:next,payment:{...payment,allocations}};
+}
+function allocatePayment(list,amount){
+  if(!Number.isSafeInteger(amount)||amount<=0)throw new Error("Введи сумму больше нуля, не более двух знаков после запятой.");
+  const outstanding=totalDebt(list);
+  if(amount>outstanding)throw new Error("Сумма превышает задолженность: "+moneyCents(outstanding)+".");
+  return applyReceipt(list,{amountCents:amount}).entries;
+}
+function addReceipt(list,payment){
+  if(!Number.isSafeInteger(payment.amountCents)||payment.amountCents<=0)throw new Error("Введи корректную сумму.");
+  const outstanding=totalDebt(list);
+  if(payment.amountCents>outstanding)throw new Error("Сумма превышает задолженность: "+moneyCents(outstanding)+".");
+  return applyReceipt(list,payment);
+}
+function replayReceipts(base,receipts){
+  let next=base.slice();const tracked=[];
+  for(const p of receipts){const result=applyReceipt(next,p);next=result.entries;tracked.push(result.payment)}
+  return {entries:next,payments:tracked};
+}
+function recalculatePayments(nextReceipts){
+  return replayReceipts(manualBase(entries,payments),nextReceipts);
+}
+function commitReplayed(base,receipts=payments){
+  const result=replayReceipts(base,receipts);commitState(result.entries,result.payments);
+}
+function unallocatedCents(receipts=payments){
+  return receipts.reduce((sum,p)=>sum+Math.max(0,p.amountCents-allocatedTotal(p)),0);
 }
 function percentLabel(paid,total){
   if(!paid||!total)return "0%";
@@ -112,8 +183,8 @@ function calendar(){
 }
 function escapeHTML(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function numberOptions(max,step=1,current=0){let out="";for(let n=0;n<=max+1e-9;n+=step){let v=Number(n.toFixed(2));out+=`<option value="${v}" ${v===Number(current)?"selected":""}>${String(v).replace(".",",")}</option>`}return out}
-function details(){setDetailMode("ДЕТАЛИ ЗА ДЕНЬ",longDate(selected),false);let a=entries.filter(e=>e.date===selected),root=$("dayEntries");$("detailTitle").textContent=longDate(selected);$("detailTotal").textContent=money(a.reduce((s,e)=>s+Number(e.amount),0));root.innerHTML="";if(!a.length){root.innerHTML='<div class="detail-empty">За этот день записей пока нет.<br>Добавь доход через форму на странице.</div>';return}a.forEach(e=>{let r=document.createElement("div");r.className="entry-row entry-row-editable";r.dataset.entryId=e.id;let info=document.createElement("div");info.className="entry-info";let note=document.createElement("div");note.className="entry-note";note.textContent=e.note||"Доход";info.append(note);let meta=document.createElement("div");meta.className="entry-meta";let lines=[["Площадка",e.platform||"—"],["Интеркомы",e.intercoms??0],["Базы",e.bases??0],["Рации",e.radios??0],["Коммутация",e.commutation||"Нет"],["Переработка",String(e.overtime??0).replace(".",",")+" ч"]];lines.forEach(([label,value])=>{let line=document.createElement("div");line.textContent=label+": "+value;meta.append(line)});info.append(meta);let right=document.createElement("div");right.className="entry-right";let actions=document.createElement("div");actions.className="entry-actions";let pay=document.createElement("button");pay.className="entry-edit payment-toggle is-"+status(e);pay.type="button";pay.textContent=statusLabel(e);pay.addEventListener("click",()=>{let current=entries.find(x=>x.id===e.id);if(!current)return;const full=!isPaid(current);if(!confirm((full?"Отметить заказ полностью оплаченным вручную?":"Отметить заказ неоплаченным вручную?")+" История добавленных платежей не изменится."))return;commitState(entries.map(x=>x.id===e.id?withPaid(x,full?entryTotal(x):0):x));render()});let edit=document.createElement("button");edit.className="entry-edit";edit.type="button";edit.textContent="Изменить";edit.addEventListener("click",()=>showEdit(e.id));let del=document.createElement("button");del.className="entry-edit delete-entry";del.type="button";del.textContent="Удалить запись";del.addEventListener("click",()=>{if(confirm("Удалить эту запись? Это действие нельзя отменить. История добавленных платежей не изменится.")){commitState(entries.filter(x=>x.id!==e.id));render()}});let buttonStack=document.createElement("div");buttonStack.className="entry-button-stack";buttonStack.append(edit,pay,del);actions.append(buttonStack);right.append(actions);let amountRow=document.createElement("div");amountRow.className="entry-amount-row";let taxiLine=document.createElement("div");taxiLine.className="entry-breakdown-line";let taxiLabel=document.createElement("span");taxiLabel.textContent="Такси:";let taxiValue=document.createElement("span");taxiValue.textContent=money(Number(e.taxi??0));taxiLine.append(taxiLabel,taxiValue);let earnedLine=document.createElement("div");earnedLine.className="entry-breakdown-line";let earnedLabel=document.createElement("span");earnedLabel.textContent="Заработано:";let earnedValue=document.createElement("span");earnedValue.textContent=money(Number(e.amount));earnedLine.append(earnedLabel,earnedValue);let totalLine=document.createElement("div");totalLine.className="entry-breakdown-line entry-breakdown-total";let totalLabel=document.createElement("strong");totalLabel.textContent="ИТОГО:";let totalValue=document.createElement("strong");totalValue.textContent=moneyCents(entryTotal(e));totalLine.append(totalLabel,totalValue);amountRow.append(taxiLine,earnedLine,totalLine);if(status(e)==="partial"){for(const [label,value,kind] of [["Оплачено:",paidCents(e),"paid"],["Осталось:",debtCents(e),"remaining"]]){let line=document.createElement("div");line.className="entry-breakdown-line entry-payment-"+kind;let title=document.createElement("span"),amount=document.createElement("strong");title.textContent=label;amount.textContent=moneyCents(value);line.append(title,amount);amountRow.append(line)}}r.append(info,right,amountRow);root.append(r)})}
-function showEdit(id){let e=entries.find(x=>x.id===id);if(!e)return;let box=document.createElement("form");box.className="edit-entry-form";box.innerHTML=`<div class="edit-form-title">Редактирование записи</div><label>Дата<input type="date" name="date" value="${escapeHTML(e.date)}" required></label><label>Сумма, ₽<input type="number" name="amount" min="0.01" step="0.01" inputmode="decimal" value="${escapeHTML(e.amount)}" required></label><label>Такси, ₽<input type="number" name="taxi" min="0" step="0.01" inputmode="decimal" value="${escapeHTML(e.taxi??0)}"></label><label>Площадка<input type="text" name="platform" maxlength="100" value="${escapeHTML(e.platform||"")}" placeholder="Название площадки"></label><div class="form-row"><label>Кол-во интеркомов<select name="intercoms">${numberOptions(100,1,e.intercoms??0)}</select></label><label>Кол-во раций<select name="radios">${numberOptions(100,1,e.radios??0)}</select></label></div><div class="form-row"><label>Кол-во баз<select name="bases">${numberOptions(100,1,e.bases??0)}</select></label><label>Коммутация<select name="commutation"><option value="Нет" ${(e.commutation||"Нет")==="Нет"?"selected":""}>Нет</option><option value="Да" ${e.commutation==="Да"?"selected":""}>Да</option></select></label></div><label>Статус оплаты<select name="paid">${editStatusOptions(e)}</select></label><label>Часы переработки<select name="overtime">${numberOptions(24,.5,e.overtime??0)}</select></label><label>Комментарий<input type="text" name="note" maxlength="120" value="${escapeHTML(e.note||"")}" placeholder="Комментарий"></label><div class="edit-form-actions"><button type="button" class="edit-cancel">Отмена</button><button type="submit" class="edit-save">Сохранить</button></div>`;rootReplace(box,id);box.querySelector(".edit-cancel").addEventListener("click",()=>details());box.addEventListener("submit",ev=>{ev.preventDefault();let f=new FormData(box),amount=Number(f.get("amount")),taxi=Number(f.get("taxi")||0),d=String(f.get("date")||"");if(!d||!Number.isSafeInteger(cents(amount))||cents(amount)<=0||!Number.isSafeInteger(cents(taxi))||cents(taxi)<0||!Number.isSafeInteger(cents(amount)+cents(taxi))){alert("Проверь дату, сумму и такси (не меньше 0).");return}let idx=entries.findIndex(x=>x.id===id);if(idx<0)return;let changed={...entries[idx],date:d,amount,taxi,platform:String(f.get("platform")||"").trim(),intercoms:Number(f.get("intercoms")),radios:Number(f.get("radios")),bases:Number(f.get("bases")),commutation:String(f.get("commutation")||"Нет"),overtime:Number(f.get("overtime")),note:String(f.get("note")||"").trim()};const choice=f.get("paid");if(choice!=="keep"&&!confirm("Изменить статус оплаты вручную? История добавленных платежей не изменится."))return;const nextPaid=choice==="true"?entryTotal(changed):choice==="false"?0:paidCents(entries[idx]);commitState(entries.map((x,i)=>i===idx?withPaid(changed,nextPaid):x));selected=d;let dt=date(d);view=new Date(dt.getFullYear(),dt.getMonth(),1);$("incomeDate").value=d;render();openDetails()})}
+function details(){setDetailMode("ДЕТАЛИ ЗА ДЕНЬ",longDate(selected),false);let a=entries.filter(e=>e.date===selected),root=$("dayEntries");$("detailTitle").textContent=longDate(selected);$("detailTotal").textContent=money(a.reduce((s,e)=>s+Number(e.amount),0));root.innerHTML="";if(!a.length){root.innerHTML='<div class="detail-empty">За этот день записей пока нет.<br>Добавь доход через форму на странице.</div>';return}a.forEach(e=>{let r=document.createElement("div");r.className="entry-row entry-row-editable";r.dataset.entryId=e.id;let info=document.createElement("div");info.className="entry-info";let note=document.createElement("div");note.className="entry-note";note.textContent=e.note||"Доход";info.append(note);let meta=document.createElement("div");meta.className="entry-meta";let lines=[["Площадка",e.platform||"—"],["Интеркомы",e.intercoms??0],["Базы",e.bases??0],["Рации",e.radios??0],["Коммутация",e.commutation||"Нет"],["Переработка",String(e.overtime??0).replace(".",",")+" ч"]];lines.forEach(([label,value])=>{let line=document.createElement("div");line.textContent=label+": "+value;meta.append(line)});info.append(meta);let right=document.createElement("div");right.className="entry-right";let actions=document.createElement("div");actions.className="entry-actions";let pay=document.createElement("button");pay.className="entry-edit payment-toggle is-"+status(e);pay.type="button";pay.textContent=statusLabel(e);pay.addEventListener("click",()=>{let current=entries.find(x=>x.id===e.id);if(!current)return;const full=!isPaid(current);if(!full&&attributedTo(current.id)>0){alert("Этот заказ оплачен добавленным платежом. Чтобы отменить оплату, измени или удали платеж в истории «Оплаченная сумма».");return}if(!confirm((full?"Отметить заказ полностью оплаченным вручную?":"Отметить заказ неоплаченным вручную?")+" История добавленных платежей не изменится."))return;commitState(entries.map(x=>x.id===e.id?withPaid(x,full?entryTotal(x):0):x));render()});let edit=document.createElement("button");edit.className="entry-edit";edit.type="button";edit.textContent="Изменить";edit.addEventListener("click",()=>showEdit(e.id));let del=document.createElement("button");del.className="entry-edit delete-entry";del.type="button";del.textContent="Удалить запись";del.addEventListener("click",()=>{if(confirm("Удалить эту запись? История платежей сохранится, а их суммы перераспределятся по оставшимся заказам.")){commitReplayed(manualBase(entries,payments).filter(x=>x.id!==e.id));render()}});let buttonStack=document.createElement("div");buttonStack.className="entry-button-stack";buttonStack.append(edit,pay,del);actions.append(buttonStack);right.append(actions);let amountRow=document.createElement("div");amountRow.className="entry-amount-row";let taxiLine=document.createElement("div");taxiLine.className="entry-breakdown-line";let taxiLabel=document.createElement("span");taxiLabel.textContent="Такси:";let taxiValue=document.createElement("span");taxiValue.textContent=money(Number(e.taxi??0));taxiLine.append(taxiLabel,taxiValue);let earnedLine=document.createElement("div");earnedLine.className="entry-breakdown-line";let earnedLabel=document.createElement("span");earnedLabel.textContent="Заработано:";let earnedValue=document.createElement("span");earnedValue.textContent=money(Number(e.amount));earnedLine.append(earnedLabel,earnedValue);let totalLine=document.createElement("div");totalLine.className="entry-breakdown-line entry-breakdown-total";let totalLabel=document.createElement("strong");totalLabel.textContent="ИТОГО:";let totalValue=document.createElement("strong");totalValue.textContent=moneyCents(entryTotal(e));totalLine.append(totalLabel,totalValue);amountRow.append(taxiLine,earnedLine,totalLine);if(status(e)==="partial"){for(const [label,value,kind] of [["Оплачено:",paidCents(e),"paid"],["Осталось:",debtCents(e),"remaining"]]){let line=document.createElement("div");line.className="entry-breakdown-line entry-payment-"+kind;let title=document.createElement("span"),amount=document.createElement("strong");title.textContent=label;amount.textContent=moneyCents(value);line.append(title,amount);amountRow.append(line)}}r.append(info,right,amountRow);root.append(r)})}
+function showEdit(id){let e=entries.find(x=>x.id===id);if(!e)return;let box=document.createElement("form");box.className="edit-entry-form";box.innerHTML=`<div class="edit-form-title">Редактирование записи</div><label>Дата<input type="date" name="date" value="${escapeHTML(e.date)}" required></label><label>Сумма, ₽<input type="number" name="amount" min="0.01" step="0.01" inputmode="decimal" value="${escapeHTML(e.amount)}" required></label><label>Такси, ₽<input type="number" name="taxi" min="0" step="0.01" inputmode="decimal" value="${escapeHTML(e.taxi??0)}"></label><label>Площадка<input type="text" name="platform" maxlength="100" value="${escapeHTML(e.platform||"")}" placeholder="Название площадки"></label><div class="form-row"><label>Кол-во интеркомов<select name="intercoms">${numberOptions(100,1,e.intercoms??0)}</select></label><label>Кол-во раций<select name="radios">${numberOptions(100,1,e.radios??0)}</select></label></div><div class="form-row"><label>Кол-во баз<select name="bases">${numberOptions(100,1,e.bases??0)}</select></label><label>Коммутация<select name="commutation"><option value="Нет" ${(e.commutation||"Нет")==="Нет"?"selected":""}>Нет</option><option value="Да" ${e.commutation==="Да"?"selected":""}>Да</option></select></label></div><label>Статус оплаты<select name="paid">${editStatusOptions(e)}</select></label><label>Часы переработки<select name="overtime">${numberOptions(24,.5,e.overtime??0)}</select></label><label>Комментарий<input type="text" name="note" maxlength="120" value="${escapeHTML(e.note||"")}" placeholder="Комментарий"></label><div class="edit-form-actions"><button type="button" class="edit-cancel">Отмена</button><button type="submit" class="edit-save">Сохранить</button></div>`;rootReplace(box,id);box.querySelector(".edit-cancel").addEventListener("click",()=>details());box.addEventListener("submit",ev=>{ev.preventDefault();let f=new FormData(box),amount=Number(f.get("amount")),taxi=Number(f.get("taxi")||0),d=String(f.get("date")||"");if(!d||!Number.isSafeInteger(cents(amount))||cents(amount)<=0||!Number.isSafeInteger(cents(taxi))||cents(taxi)<0||!Number.isSafeInteger(cents(amount)+cents(taxi))){alert("Проверь дату, сумму и такси (не меньше 0).");return}let idx=entries.findIndex(x=>x.id===id);if(idx<0)return;let changed={...entries[idx],date:d,amount,taxi,platform:String(f.get("platform")||"").trim(),intercoms:Number(f.get("intercoms")),radios:Number(f.get("radios")),bases:Number(f.get("bases")),commutation:String(f.get("commutation")||"Нет"),overtime:Number(f.get("overtime")),note:String(f.get("note")||"").trim()};const choice=f.get("paid"),previous=entries[idx],tracked=attributedTo(id);if(choice==="false"&&tracked>0){alert("Чтобы отменить оплату добавленным платежом, измени или удали его в истории «Оплаченная сумма».");return}if(choice!=="keep"&&!confirm("Изменить статус оплаты вручную? История добавленных платежей не изменится."))return;const changedOrder=changed.date!==previous.date||entryTotal(changed)!==entryTotal(previous);if(changedOrder){const base=manualBase(entries,payments);const nextPaid=choice==="true"?entryTotal(changed):choice==="false"?0:paidCents(base[idx]);commitReplayed(base.map((x,i)=>i===idx?withPaid(changed,nextPaid):x))}else{const nextPaid=choice==="true"?entryTotal(changed):choice==="false"?0:paidCents(previous);commitState(entries.map((x,i)=>i===idx?withPaid(changed,nextPaid):x))}selected=d;let dt=date(d);view=new Date(dt.getFullYear(),dt.getMonth(),1);$("incomeDate").value=d;render();openDetails()})}
 function rootReplace(form,id){let row=Array.from($("dayEntries").children).find(el=>el.dataset.entryId===id);if(row)row.replaceWith(form)}
 function setDetailMode(eyebrow,title,list){
   const card=$("dayModal").querySelector(".modal-card");
@@ -124,7 +195,7 @@ function setDetailMode(eyebrow,title,list){
 }
 function openDetails(){
   $("dayModal").classList.add("is-open");$("dayModal").setAttribute("aria-hidden","false");document.body.classList.add("modal-open");
-  const card=$("dayModal").querySelector(".modal-card");card.scrollTop=0;card.scrollLeft=0;
+  const card=$("dayModal").querySelector(".modal-card");card.scrollTop=0;card.scrollLeft=0;$("dayEntries").scrollTop=0;
   $("closeDayModal").focus({preventScroll:true});
 }
 function closeDetails(){$("dayModal").classList.remove("is-open");$("dayModal").setAttribute("aria-hidden","true");document.body.classList.remove("modal-open")}
@@ -164,8 +235,73 @@ function openUnpaidDetails(){openDateList("Не оплачено без такс
 function openUnpaidTotalDetails(){openDateList("Общая неоплаченная сумма",groupedDates(entries,debtCents),"Неоплаченных заказов нет.","ЗАДОЛЖЕННОСТЬ")}
 function openMonthEarningsDetails(){openDateList("Заработано за месяц",groupedDates(monthEntries(),e=>cents(e.amount)),"В этом месяце пока нет записей о доходе.","ЗАРАБОТОК")}
 function openPaymentHistory(){
-  const rows=payments.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(p=>[p.date,p.amountCents]);
-  openDateList("Оплаченная сумма",rows,"Добавленных платежей пока нет.","ИСТОРИЯ ОПЛАТ","Отображаются платежи, внесенные через «Добавить оплату». Ручные отметки об оплате не входят в историю.");
+  const root=$("dayEntries");setDetailMode("ИСТОРИЯ ОПЛАТ","Оплаченная сумма",true);root.innerHTML="";
+  const description=document.createElement("p");description.className="payment-history-note";description.textContent="Изменение или удаление платежа пересчитает задолженность и календарь. Ручные отметки в историю не входят.";root.append(description);
+  if(payments.some(p=>p.inferred)){
+    const note=document.createElement("p");note.className="payment-history-migration";note.textContent="Для ранее добавленных платежей распределение восстановлено по доступным данным. Проверь результат после корректировки.";root.append(note);
+  }
+  const unallocated=unallocatedCents();
+  if(unallocated>0){
+    const p=document.createElement("p");p.className="payment-history-migration";p.textContent="Сумма без привязки к заказам: "+moneyCents(unallocated)+". При пересчете она будет направлена на оставшиеся долги.";root.append(p);
+  }
+  const ordered=payments.slice().sort((a,b)=>a.date.localeCompare(b.date));
+  if(!ordered.length){const empty=document.createElement("div");empty.className="detail-empty";empty.textContent="Добавленных платежей пока нет.";root.append(empty)}
+  let lastMonth="";
+  for(const p of ordered){
+    const dt=date(p.date),monthKey=dt.getFullYear()+"-"+dt.getMonth();
+    if(monthKey!==lastMonth){
+      const heading=document.createElement("strong");heading.className="unpaid-month-heading";
+      const monthText=new Intl.DateTimeFormat("ru-RU",{month:"long",year:"numeric"}).format(dt).replace(" г.","");
+      heading.textContent=monthText.charAt(0).toLocaleUpperCase("ru-RU")+monthText.slice(1)+":";root.append(heading);lastMonth=monthKey;
+    }
+    const row=document.createElement("div");row.className="payment-history-row";
+    const info=document.createElement("div");info.className="payment-history-info";
+    const day=document.createElement("span");day.textContent=longDate(p.date).replace(" г.","")+": ";
+    const amount=document.createElement("strong");amount.textContent=moneyCents(p.amountCents);info.append(day,amount);
+    const actions=document.createElement("div");actions.className="payment-history-actions";
+    const edit=document.createElement("button");edit.type="button";edit.className="payment-history-edit";edit.textContent="Изменить";edit.setAttribute("aria-label","Изменить платеж от "+longDate(p.date)+" на "+moneyCents(p.amountCents));edit.addEventListener("click",()=>openPaymentEdit(p.id));
+    const del=document.createElement("button");del.type="button";del.className="payment-history-delete";del.textContent="Удалить";del.setAttribute("aria-label","Удалить платеж от "+longDate(p.date)+" на "+moneyCents(p.amountCents));del.addEventListener("click",()=>deletePayment(p.id));
+    actions.append(edit,del);row.append(info,actions);root.append(row);
+  }
+  appendListTotal(root,totalPayments());openDetails();
+}
+function deletePayment(id){
+  const payment=payments.find(p=>p.id===id);if(!payment)return;
+  if(!confirm("Удалить платеж от "+longDate(payment.date)+" на "+moneyCents(payment.amountCents)+"? Задолженность будет пересчитана."))return;
+  try{
+    const result=recalculatePayments(payments.filter(p=>p.id!==id));commitState(result.entries,result.payments);
+    $("paymentFeedback").textContent="Платеж удален.";render();openPaymentHistory();
+  }catch(e){alert("Не удалось удалить платеж: "+e.message)}
+}
+function updatePayment(id,newDate,amount){
+  const old=payments.find(p=>p.id===id);if(!old)throw new Error("Платеж не найден.");
+  if(!validDate(newDate))throw new Error("Проверь дату платежа.");
+  if(!Number.isSafeInteger(amount)||amount<=0)throw new Error("Введи корректную сумму больше нуля.");
+  const max=old.amountCents+totalDebt();
+  if(amount>max)throw new Error("Максимальная сумма с учетом текущего долга: "+moneyCents(max)+".");
+  const next=payments.map(p=>p.id===id?{...p,date:newDate,amountCents:amount}:p);
+  // A date-only correction doesn't change existing allocations.
+  if(amount===old.amountCents){commitState(entries,next);return}
+  const result=recalculatePayments(next);commitState(result.entries,result.payments);
+}
+function openPaymentEdit(id){
+  const p=payments.find(x=>x.id===id);if(!p)return;
+  setDetailMode("ИСТОРИЯ ОПЛАТ","Изменить платеж",false);
+  const root=$("dayEntries");root.innerHTML="";
+  const max=p.amountCents+totalDebt(),form=document.createElement("form");form.className="edit-entry-form payment-form";form.noValidate=true;
+  form.innerHTML='<label>Дата платежа<input type="date" name="paymentDate" value="'+escapeHTML(p.date)+'" required></label><label>Сумма оплаты, ₽<input name="payment" type="number" min="0.01" step="0.01" inputmode="decimal" value="'+escapeHTML(fromCents(p.amountCents))+'" max="'+escapeHTML(fromCents(max))+'" required></label><p class="payment-hint">При изменении суммы платежи будут перераспределены от старых заказов к новым. Максимум: '+escapeHTML(moneyCents(max))+'.</p><p class="payment-form-error" role="alert" aria-live="polite"></p><div class="edit-form-actions"><button type="button" class="edit-cancel">Отмена</button><button type="submit" class="edit-save">Сохранить</button></div>';
+  const input=form.elements.payment,dateInput=form.elements.paymentDate,error=form.querySelector(".payment-form-error");
+  form.querySelector(".edit-cancel").addEventListener("click",openPaymentHistory);
+  form.addEventListener("submit",ev=>{
+    ev.preventDefault();error.textContent="";
+    const raw=Number(input.value),amount=cents(raw);
+    if(!input.value||!Number.isFinite(raw)||raw<=0||!Number.isSafeInteger(amount)||Math.abs(raw*100-amount)>1e-6){error.textContent="Введи корректную сумму больше нуля (до двух знаков после запятой).";return}
+    try{
+      updatePayment(id,dateInput.value,amount);
+      $("paymentFeedback").textContent="Платеж изменен.";render();openPaymentHistory();
+    }catch(e){error.textContent=e.message||"Не удалось изменить платеж."}
+  });
+  root.append(form);openDetails();
 }
 function openPaymentForm(){
   setDetailMode("ОПЛАТА","Добавить оплату",false);
@@ -181,9 +317,9 @@ function openPaymentForm(){
     const raw=Number(input.value),amount=cents(raw);
     if(!input.value||!Number.isFinite(raw)||raw<=0||!Number.isSafeInteger(amount)||Math.abs(raw*100-amount)>1e-6){error.textContent="Введи корректную сумму больше нуля (до двух знаков после запятой).";return}
     try{
-      const next=allocatePayment(entries,amount);
       const receipt={id:newId(),date:key(new Date()),amountCents:amount};
-      commitState(next,[...payments,receipt]);
+      const result=addReceipt(entries,receipt);
+      commitState(result.entries,[...payments,result.payment]);
       closeDetails();render();
       $("paymentFeedback").textContent="Добавлена оплата: "+moneyCents(amount);
     }catch(e){error.textContent=e.message||"Не удалось сохранить платеж."}
@@ -201,15 +337,26 @@ function restoreCSV(text){
   const headers=rows[0].map(v=>v.trim().toLocaleLowerCase("ru-RU")),idx=name=>headers.indexOf(name.toLocaleLowerCase("ru-RU"));
   const dateCol=idx("дата"),amountCol=idx("сумма, rub");
   if(dateCol<0||amountCol<0)throw new Error("Не удалось распознать CSV. Используй файл, скачанный с этого сайта.");
-  const col={taxi:idx("такси, rub"),platform:idx("площадка"),intercoms:idx("кол-во интеркомов"),radios:idx("кол-во раций"),bases:idx("кол-во баз"),commutation:idx("коммутация"),paid:idx("статус оплаты"),overtime:idx("часы переработки"),note:idx("комментарий"),paidAmount:idx("оплачено, rub"),kind:idx("тип записи"),paymentAmount:idx("сумма платежа, rub")};
-  const restored=[],receipts=[];
+  const col={taxi:idx("такси, rub"),platform:idx("площадка"),intercoms:idx("кол-во интеркомов"),radios:idx("кол-во раций"),bases:idx("кол-во баз"),commutation:idx("коммутация"),paid:idx("статус оплаты"),overtime:idx("часы переработки"),note:idx("комментарий"),paidAmount:idx("оплачено, rub"),kind:idx("тип записи"),paymentAmount:idx("сумма платежа, rub"),id:idx("id записи"),allocation:idx("распределение платежа"),inferred:idx("распределение восстановлено")};
+  const restored=[],receipts=[],usedIds=new Set();
   for(let n=1;n<rows.length;n++){
     const r=rows[n],d=String(r[dateCol]??"").trim(),kind=col.kind<0?"":String(r[col.kind]??"").trim().toLocaleLowerCase("ru-RU");
     if(!validDate(d))throw new Error("Некорректная дата в строке "+(n+1)+".");
+    const id=col.id<0||!String(r[col.id]??"").trim()?newId():String(r[col.id]).trim();
+    if(usedIds.has(id))throw new Error("Повторяющийся ID записи в строке "+(n+1)+".");usedIds.add(id);
     if(kind==="платеж"||kind==="платёж"){
       const amount=cents(csvNumber(r[col.paymentAmount],NaN));
       if(!Number.isSafeInteger(amount)||amount<=0)throw new Error("Некорректная сумма платежа в строке "+(n+1)+".");
-      receipts.push({id:newId(),date:d,amountCents:amount});continue;
+      const receipt={id,date:d,amountCents:amount};
+      if(col.allocation>=0&&String(r[col.allocation]??"").trim()){
+        try{
+          const allocation=JSON.parse(r[col.allocation]);
+          if(!Array.isArray(allocation)||allocation.some(a=>!a||typeof a.entryId!=="string"||!Number.isSafeInteger(a.amountCents)||a.amountCents<=0)||allocation.reduce((s,a)=>s+a.amountCents,0)>amount)throw new Error();
+          receipt.allocations=allocation;
+        }catch(e){throw new Error("Некорректное распределение платежа в строке "+(n+1)+".")}
+      }
+      if(col.inferred>=0&&String(r[col.inferred]??"").trim()==="1")receipt.inferred=true;
+      receipts.push(receipt);continue;
     }
     if(kind&&kind!=="заказ")throw new Error("Неизвестный тип записи в строке "+(n+1)+".");
     const amount=csvNumber(r[amountCol],NaN),taxi=col.taxi<0?0:csvNumber(r[col.taxi],0);
@@ -217,7 +364,7 @@ function restoreCSV(text){
     const intercoms=col.intercoms<0?0:csvNumber(r[col.intercoms],0),radios=col.radios<0?0:csvNumber(r[col.radios],0),bases=col.bases<0?0:csvNumber(r[col.bases],0),overtime=col.overtime<0?0:csvNumber(r[col.overtime],0);
     if([intercoms,radios,bases,overtime].some(v=>!Number.isFinite(v)||v<0))throw new Error("Некорректное числовое значение в строке "+(n+1)+".");
     const paymentStatus=col.paid<0?"Не оплачен":String(r[col.paid]??"").trim().toLocaleLowerCase("ru-RU");
-    const e={id:newId(),date:d,amount,taxi,platform:col.platform<0?"":String(r[col.platform]??""),intercoms,radios,bases,commutation:col.commutation<0?"Нет":String(r[col.commutation]??"Нет"),overtime,note:col.note<0?"":String(r[col.note]??"")};
+    const e={id,date:d,amount,taxi,platform:col.platform<0?"":String(r[col.platform]??""),intercoms,radios,bases,commutation:col.commutation<0?"Нет":String(r[col.commutation]??"Нет"),overtime,note:col.note<0?"":String(r[col.note]??"")};
     let paid=paymentStatus==="оплачен"||paymentStatus==="оплачено"||paymentStatus==="paid"?entryTotal(e):0;
     if(col.paidAmount>=0&&String(r[col.paidAmount]??"").trim()!==""){
       paid=cents(csvNumber(r[col.paidAmount],NaN));
@@ -227,12 +374,18 @@ function restoreCSV(text){
     }
     restored.push(withPaid(e,paid));
   }
-  return {entries:restored,payments:receipts};
+  // For a current-format CSV, validate exact links; old CSVs are inferred.
+  const available=new Map(restored.map(e=>[String(e.id),paidCents(e)]));
+  for(const p of receipts)for(const a of allocationsOf(p)){
+    if((available.get(a.entryId)||0)<a.amountCents)throw new Error("Распределение платежей не соответствует оплаченным суммам заказов.");
+    available.set(a.entryId,available.get(a.entryId)-a.amountCents);
+  }
+  return {entries:restored,payments:recoverAllocations(restored,receipts)};
 }
 function makeCSV(list=entries,receipts=payments){
-  const header=["Дата","Сумма, RUB","Такси, RUB","Площадка","Кол-во интеркомов","Кол-во раций","Кол-во баз","Коммутация","Статус оплаты","Часы переработки","Комментарий","Оплачено, RUB","Тип записи","Сумма платежа, RUB"];
-  const orders=list.map(e=>[e.date,e.amount,e.taxi??0,e.platform||"",e.intercoms??0,e.radios??0,e.bases??0,e.commutation||"Нет",isPaid(e)?"Оплачен":paidCents(e)>0?"Частично оплачен":"Не оплачен",e.overtime??0,e.note||"",fromCents(paidCents(e)),"Заказ",""]);
-  const history=receipts.map(p=>{const row=Array(header.length).fill("");row[0]=p.date;row[12]="Платеж";row[13]=fromCents(p.amountCents);return row});
+  const header=["Дата","Сумма, RUB","Такси, RUB","Площадка","Кол-во интеркомов","Кол-во раций","Кол-во баз","Коммутация","Статус оплаты","Часы переработки","Комментарий","Оплачено, RUB","Тип записи","Сумма платежа, RUB","ID записи","Распределение платежа","Распределение восстановлено"];
+  const orders=list.map(e=>[e.date,e.amount,e.taxi??0,e.platform||"",e.intercoms??0,e.radios??0,e.bases??0,e.commutation||"Нет",isPaid(e)?"Оплачен":paidCents(e)>0?"Частично оплачен":"Не оплачен",e.overtime??0,e.note||"",fromCents(paidCents(e)),"Заказ","",e.id,"",""]);
+  const history=receipts.map(p=>{const row=Array(header.length).fill("");row[0]=p.date;row[12]="Платеж";row[13]=fromCents(p.amountCents);row[14]=p.id;row[15]=JSON.stringify(allocationsOf(p));row[16]=p.inferred?"1":"";return row});
   return "\uFEFF"+[header,...orders,...history].map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(";")).join("\n");
 }
 $("importBtn").addEventListener("click",()=>$("importFile").click());
